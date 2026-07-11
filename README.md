@@ -1,0 +1,93 @@
+# Job Portal
+
+A premium full-stack web application designed for posting, searching, and managing job listings. Styled with a professional Slate Tech theme (featuring deep slate blue-gray backgrounds and electric cyan highlights), this system supports role-based features for recruiters and applicants.
+
+---
+
+## Features
+
+### 1. User Roles & Authentication
+*   **Recruiter**: Register via signup with the role "recruiter". Pre-seeded superuser is available (`RECRUITER@gmail.com` / password: `recruiter`). Posts jobs, manages applicants, and shortlists candidates.
+*   **Applicant**: Register via signup with the role "applicant". Builds profiles with skills, bio, and resume link, searches for open listings, and tracks applications.
+*   **JWT Security**: Secure endpoints using Flask-JWT-Extended token headers.
+
+### 2. Job Listing Management (Recruiter)
+*   **CRUD Operations**: Full create, edit, and delete support for job listings (title, description, company, location, salary range, skills required, deadline).
+*   **Delete Restrictions**: Restricts deleting listings that have active applicant submissions.
+
+### 3. Application Processing (Recruiter)
+*   **Applicant Profiles**: Review details (name, email, skills, bio) and resume links for candidates.
+*   **Application Review**: Progressive status update control (Shortlist / Reject candidate).
+
+### 4. Job Search & Application (Applicant)
+*   **Dynamic Search Feed**: Search jobs dynamically by title, location, or required skills.
+*   **Job Application**: Select an open job, input a cover letter, and submit.
+*   **Real-time Tracking**: The application page polls the server every 5 seconds to track review progress (Pending, Shortlisted, Rejected).
+
+### 5. Async Backend Jobs & Analytics
+*   **Analytics Reports**: Funnel charts showing total, pending, shortlisted, and rejected applications per job listing using Chart.js.
+*   **CSV Exports**: User-triggered background job that processes application history to CSV and lets users download it.
+
+---
+
+## Tech Stack
+*   **Backend**: Flask, Flask-SQLAlchemy, Flask-RESTful, Flask-JWT-Extended
+*   **Frontend**: Vue 3 (Composition API), Axios, Bootstrap 5 (CDN), Chart.js
+*   **Database**: SQLite
+
+---
+
+## Installation & Setup
+
+### 1. Backend Setup
+1.  Navigate to the backend directory:
+    ```bash
+    cd backend
+    ```
+2.  Install Python dependencies:
+    ```bash
+    pip install -r requirements.txt
+    ```
+3.  Start the Flask server:
+    ```bash
+    python -m backend.run
+    ```
+    *The server runs at `http://localhost:5000` and automatically initializes the SQLite database with the default Recruiter account.*
+
+### 2. Frontend Setup
+1.  Navigate to the frontend directory:
+    ```bash
+    cd frontend
+    ```
+2.  Install Node dependencies:
+    ```bash
+    npm install
+    ```
+3.  Start the Vite dev server:
+    ```bash
+    npm run dev
+    ```
+    *The frontend will run at `http://localhost:5173`.*
+
+---
+
+## API Documentation
+
+### Authentication
+*   `POST /register` - Registers a new user (role: 'recruiter' or 'applicant').
+*   `POST /login` - Log in and receive a JWT access token, user role, and ID.
+
+### Recruiter Job & Applicant Controls
+*   `GET /admin/home` - Retrieve recruiter's active listings.
+*   `POST /admin/add_lot` - Create a new job listing.
+*   `PUT /admin/edit_lot/<id>` - Modify listing details.
+*   `DELETE /admin/delete_lot/<id>` - Remove job listing.
+*   `PUT /user/release/<id>` - Review application (shortlist/reject candidate).
+
+### Applicant Dashboard & Actions
+*   `GET /books` - Retrieve all open listings.
+*   `POST /user/book/<id>` - Apply to a job listing.
+*   `GET /user/home` - Retrieve applicant's application history.
+*   `GET /admin/summary` & `GET /user/summary` - Analytics summary reports.
+*   `GET /user/export_csv` - Trigger Celery job for exporting CSV.
+*   `GET /user/export_csv/<file_name>` - Download completed CSV export.

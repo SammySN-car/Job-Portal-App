@@ -8,6 +8,8 @@ def recruiter_required(fn):
         verify_jwt_in_request()
         claims=get_jwt_identity()
         user=Users.query.get(claims)
+        if user is None:
+            return {'message':'account not found, please log in again'},401
         if user.role!='recruiter':
             return {'message':'recruiters only'},403
         return fn(*args,**kwargs)
@@ -19,6 +21,8 @@ def applicant_required(fn):
         verify_jwt_in_request()
         claims=get_jwt_identity()
         user=Users.query.get(claims)
+        if user is None:
+            return {'message':'account not found, please log in again'},401
         if user.role!='applicant':
             return {'message':'applicants only'},403
         return fn(*args,**kwargs)

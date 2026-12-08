@@ -25,14 +25,14 @@ A premium full-stack web application designed for posting, searching, and managi
 *   **Real-time Tracking**: The application page polls the server every 5 seconds to track review progress (Pending, Shortlisted, Rejected).
 
 ### 5. Async Backend Jobs & Analytics
-*   **Analytics Reports**: Funnel charts showing total, pending, shortlisted, and rejected applications per job listing using Chart.js.
+*   **Analytics Reports**: Funnel charts showing total, pending, shortlisted, and rejected applications per job listing using.
 *   **CSV Exports**: User-triggered background job that processes application history to CSV and lets users download it.
 
 ---
 
 ## Tech Stack
 *   **Backend**: Flask, Flask-SQLAlchemy, Flask-RESTful, Flask-JWT-Extended
-*   **Frontend**: Vue 3 (Composition API), Axios, Bootstrap 5 (CDN), Chart.js
+*   **Frontend**: Vue 3 (Composition API), Axios, no CSS framework
 *   **Database**: SQLite
 
 ---
@@ -91,3 +91,18 @@ A premium full-stack web application designed for posting, searching, and managi
 *   `GET /admin/summary` & `GET /user/summary` - Analytics summary reports.
 *   `GET /user/export_csv` - Trigger Celery job for exporting CSV.
 *   `GET /user/export_csv/<file_name>` - Download completed CSV export.
+
+---
+
+## Tests
+
+```bash
+pip install pytest
+python -m pytest backend/tests
+```
+
+The tests use a throwaway SQLite file (`JOB_DB_PATH`). They cover applying (which used to fail with a 500 on every request), recruiters managing only their own jobs and applications, deadlines, field validation, the new profile endpoint and the CSV export.
+
+## Interface
+
+Every job card shows the skills it asks for, with the ones you have filled in mint and a short meter (3/5), and the list is sorted by that match. Recruiters see the same match for each candidate against the job they applied to, sorted best first, and move people between In review, Shortlisted and Not selected. Applicants can edit their skills, bio and résumé link from Profile (`GET/PUT /me`). Type is Sora for headings, Schibsted Grotesk for text and Fragment Mono for data. Set `VITE_API_URL` if the API is not on `http://localhost:5000`, and `JWT_SECRET_KEY` for anything beyond local use.

@@ -1,73 +1,47 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { homeFor, session } from '@/session'
 import Login from '@/views/Login.vue'
 import Signup from '@/views/Signup.vue'
-import RecruiterDashboard from '@/views/RecruiterDashboard.vue'
-import ApplicantDashboard from '@/views/ApplicantDashboard.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    {
-      path: '/',
-      name: 'login',
-      component: Login
-    },
-    {
-      path: '/register',
-      name: 'register',
-      component: Signup
-    },
+    { path: '/', name: 'login', component: Login, meta: { guest: true } },
+    { path: '/register', name: 'register', component: Signup, meta: { guest: true } },
     {
       path: '/admin',
-      name: 'recruiter_dashboard',
-      component: RecruiterDashboard,
-      meta: { requiresAuth: true, role: 'recruiter' }
+      component: () => import('@/views/RecruiterDashboard.vue'),
+      meta: { role: 'recruiter' },
+      children: [
+        { path: '', name: 'recruiter_dashboard', component: () => import('@/components/RecruiterJobs.vue') },
+        { path: 'candidates', name: 'recruiter_candidates', component: () => import('@/components/RecruiterCandidates.vue') },
+        { path: 'summary', name: 'recruiter_summary', component: () => import('@/components/RecruiterSummary.vue') },
+      ],
     },
     {
       path: '/dashboard',
-      name: 'applicant_dashboard',
-      component: ApplicantDashboard,
-      meta: { requiresAuth: true, role: 'applicant' }
-    }
-  ]
+      component: () => import('@/views/ApplicantDashboard.vue'),
+      meta: { role: 'applicant' },
+      children: [
+        { path: '', name: 'applicant_dashboard', component: () => import('@/components/ApplicantJobs.vue') },
+        { path: 'applications', name: 'applicant_applications', component: () => import('@/components/ApplicantApplications.vue') },
+        { path: 'profile', name: 'applicant_profile', component: () => import('@/components/ApplicantProfile.vue') },
+      ],
+    },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
 })
 
-// Navigation Guard
-router.beforeEach((to, from, next) => {
-  const token = localStorage.getItem('token')
-  let role = localStorage.getItem('role')
-
-  if (role && role !== 'recruiter' && role !== 'applicant') {
-    role = null
+router.beforeEach((to) => {
+  const { token, role } = session()
+  const signedIn = token && (role === 'recruiter' || role === 'applicant')
+  if (to.meta.guest) return signedIn ? homeFor(role) : true
+  const needed = to.matched.find((r) => r.meta.role)?.meta.role
+  if (needed) {
+    if (!signedIn) return { name: 'login' }
+    if (needed !== role) return homeFor(role)
   }
-
-  if (to.meta.requiresAuth) {
-    if (!token || !role) {
-      next({ name: 'login' })
-    } else if (to.meta.role && to.meta.role !== role) {
-      if (role === 'recruiter' && to.name !== 'recruiter_dashboard') {
-        next({ name: 'recruiter_dashboard' })
-      } else if (role === 'applicant' && to.name !== 'applicant_dashboard') {
-        next({ name: 'applicant_dashboard' })
-      } else {
-        next()
-      }
-    } else {
-      next()
-    }
-  } else {
-    if (token && role && (to.name === 'login' || to.name === 'register')) {
-      if (role === 'recruiter' && to.name !== 'recruiter_dashboard') {
-        next({ name: 'recruiter_dashboard' })
-      } else if (role === 'applicant' && to.name !== 'applicant_dashboard') {
-        next({ name: 'applicant_dashboard' })
-      } else {
-        next()
-      }
-    } else {
-      next()
-    }
-  }
+  return true
 })
 
 export default router

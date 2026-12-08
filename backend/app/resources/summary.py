@@ -4,6 +4,8 @@ from backend.utils.db import db
 from backend.models.models import JobListing,Application,Users
 from backend.utils.jwt_utils import recruiter_required
 from sqlalchemy import text
+import csv
+import os
 
 class RecruiterSummary(Resource):
     @jwt_required()
@@ -36,21 +38,29 @@ class ApplicantSummary(Resource):
 
         return {'message':'here are the reports','total':total,'pending':pending,'shortlisted':shortlisted,'rejected':rejected},200
 
+EXPORTS_DIR=os.path.abspath(os.path.join(os.path.dirname(__file__),'..','..','exports'))
+
+
+def write_export(user_id):
+    """Write the applicant's applications to exports/user_<id>_export.csv."""
+    os.makedirs(EXPORTS_DIR,exist_ok=True)
+    path=os.path.join(EXPORTS_DIR,f"user_{user_id}_export.csv")
+    with open(path,'w',newline='',encoding='utf-8') as fh:
+        out=csv.writer(fh)
+        out.writerow(['job','company','location','applied_at','status'])
+        for a in Application.query.filter_by(applicant_id=int(user_id)).order_by(Application.id).all():
+            j=a.job
+            out.writerow([j.title if j else '',j.company if j else '',j.location if j else '',a.applied_at,a.status])
+    return path
+
+
 class CSVExport(Resource):
     @jwt_required()
     def get(self):
-        import os
         user_id = get_jwt_identity()
-        file_name = f"user_{user_id}_export.csv"
-        
-        try:
-            from backend.celery_tasks import export_csv
-            task = export_csv.delay(user_id)
-            task_id = task.id
-        except Exception:
-            task_id = "dummy_task_id"
-            
-        return {'message': 'CSV export task started', 'task_id': task_id, 'file_name': file_name}, 202
+        # backend/celery_tasks.py has no task, so the old export never produced a file.
+        write_export(user_id)
+        return {'message': 'CSV export ready', 'file_name': f"user_{user_id}_export.csv"}, 202
 
 class CSVDownload(Resource):
     @jwt_required()
@@ -63,8 +73,7 @@ class CSVDownload(Resource):
         if file_name != expected_file:
             return {"message": "You are not authenticated for this file"}, 403
         
-        exports_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'exports'))
-        file_path = os.path.join(exports_dir, expected_file)
+        file_path = os.path.join(EXPORTS_DIR, expected_file)
 
         if os.path.exists(file_path):
             return send_file(file_path, as_attachment=True)

@@ -3,7 +3,7 @@ from flask import request
 from flask_restful import Resource
 from werkzeug.security import generate_password_hash,check_password_hash
 import datetime
-from flask_jwt_extended import create_access_token
+from flask_jwt_extended import create_access_token,jwt_required,get_jwt_identity
 from backend.models.models import Users
 
 class Register(Resource):
@@ -55,3 +55,31 @@ class Login(Resource):
         access_token=create_access_token(identity=str(user.id),expires_delta=datetime.timedelta(days=1))
         
         return {'message':'logged in','token':access_token,'role':user.role,'id':user.id},200
+
+
+class Profile(Resource):
+    """The signed-in person's own profile. Skills were set once at signup and could never change."""
+
+    @jwt_required()
+    def get(self):
+        user=Users.query.get(int(get_jwt_identity()))
+        if not user:
+            return {'message':'account not found'},404
+        return {'profile':{'id':user.id,'full_name':user.full_name,'email_id':user.email_id,'role':user.role,
+                           'skills':user.skills or '','bio':user.bio or '','resume_link':user.resume_link or ''}},200
+
+    @jwt_required()
+    def put(self):
+        user=Users.query.get(int(get_jwt_identity()))
+        if not user:
+            return {'message':'account not found'},404
+        data=request.get_json() or {}
+        name=(data.get('full_name') or '').strip()
+        if not name:
+            return {'message':'name is required'},400
+        user.full_name=name
+        for field in ('skills','bio','resume_link'):
+            if field in data:
+                setattr(user,field,(data.get(field) or '').strip())
+        db.session.commit()
+        return {'message':'profile saved'},200

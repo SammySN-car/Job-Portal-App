@@ -28,3 +28,8 @@ Thumbs.db
 
 # Logs
 *.log
+
+# CSV exports and local tooling
+backend/exports/
+.venv/
+.pytest_cache/

@@ -21,14 +21,15 @@ app.config['MAIL_USE_SSL'] = True
 mail = Mail(app)
 
 # JWT config
-app.config['JWT_SECRET_KEY'] = 'this-is-my-secret-key'
+app.config['JWT_SECRET_KEY'] = os.getenv('JWT_SECRET_KEY', 'dev-only-change-me')
 app.config['JWT_TOKEN_LOCATION'] = ['headers']
 app.config['JWT_HEADER_NAME'] = 'Authorization'
 app.config['JWT_HEADER_TYPE'] = 'Bearer'
 jwt = JWTManager(app)
 
 # Database config
-db_path = os.path.join(os.path.dirname(__file__), 'data', 'job.db')
+# JOB_DB_PATH lets tests use a throwaway database.
+db_path = os.getenv('JOB_DB_PATH') or os.path.join(os.path.dirname(__file__), 'data', 'job.db')
 os.makedirs(os.path.dirname(db_path), exist_ok=True)  # ensure the folder exists
 app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{db_path}'
 db.init_app(app)
@@ -37,7 +38,7 @@ from backend.models.models import Users, JobListing, Application
 
 with app.app_context():
     db.create_all()
-    print("✅ DB created")
+    print("DB ready")
     if not Users.query.filter_by(role='recruiter').first():
         password_val = 'recruiter'
         adm = Users(
@@ -50,10 +51,10 @@ with app.app_context():
         )
         db.session.add(adm)
         db.session.commit()
-        print("✅ Recruiter superuser created")
+        print("Recruiter account created")
 
 # Resources
-from backend.app.resources.auth import Register, Login
+from backend.app.resources.auth import Register, Login, Profile
 from backend.app.resources.job import AddJob, EditJob, DeleteJob, ViewJobs, MyJobs
 from backend.app.resources.application import ApplyJob, UpdateApplication, ViewApplications
 from backend.app.resources.summary import RecruiterSummary, ApplicantSummary, CSVExport, CSVDownload
@@ -62,13 +63,14 @@ api = Api(app)
 
 api.add_resource(Register, '/register')
 api.add_resource(Login, '/login')
+api.add_resource(Profile, '/me')
 api.add_resource(AddJob, '/admin/add_lot')  # Match user's frontend habit
 api.add_resource(EditJob, '/admin/edit_lot/<int:job_id>')
 api.add_resource(DeleteJob, '/admin/delete_lot/<int:job_id>')
 api.add_resource(ViewJobs, '/books')  # View open jobs (User search)
 api.add_resource(MyJobs, '/admin/home')  # Recruiter dashboard listings
-api.add_resource(ApplyJob, '/user/book/<int:lot_id>')  # Apply to job (match route)
-api.add_resource(UpdateApplication, '/user/release/<int:reservation_id>') # Recruiter update status (match route)
+api.add_resource(ApplyJob, '/applications', '/user/book/<int:lot_id>')  # the second path is kept for old clients
+api.add_resource(UpdateApplication, '/applications/<int:application_id>/status', '/user/release/<int:application_id>')
 api.add_resource(ViewApplications, '/user/home') # View applications (user dashboard)
 api.add_resource(RecruiterSummary, '/admin/summary')
 api.add_resource(ApplicantSummary, '/user/summary')

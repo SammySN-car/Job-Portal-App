@@ -1,68 +1,41 @@
 <script setup>
-import axios from 'axios'
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import api, { errorMessage } from '@/api/client'
+import { homeFor, saveSession } from '@/session'
+import AuthLayout from '@/components/AuthLayout.vue'
 
 const form = ref({ email_id: '', password: '' })
-const message = ref('')
-const isSuccess = ref(false)
+const error = ref('')
+const busy = ref(false)
+const route = useRoute()
 const router = useRouter()
 
 const login = async () => {
-    try {
-        const response = await axios.post('http://localhost:5000/login', form.value)
-        const token = response.data.token
-        const role = response.data.role
-        const id = response.data.id
-
-        localStorage.setItem('token', token)
-        localStorage.setItem('role', role)
-        localStorage.setItem('id', id)
-
-        message.value = 'Login successful'
-        isSuccess.value = true
-
-        setTimeout(() => {
-            if (role === 'recruiter') {
-                router.push('/admin')
-            } else {
-                router.push('/dashboard')
-            }
-        }, 1000)
-    } catch (err) {
-        message.value = err.response?.data?.message || 'Error occurred'
-        isSuccess.value = false
-    }
+  error.value = ''
+  busy.value = true
+  try {
+    const { data } = await api.post('/login', form.value)
+    saveSession(data)
+    router.push(homeFor(data.role))
+  } catch (err) {
+    error.value = err.response?.status === 401 ? 'That email and password do not match an account.' : errorMessage(err)
+  } finally {
+    busy.value = false
+  }
 }
 </script>
 
 <template>
-    <div class="container mt-5">
-        <div class="row justify-content-center">
-            <div class="col-md-6">
-                <div class="card shadow">
-                    <div class="card-body p-5">
-                        <h3 class="text-center mb-4">Job Portal Login</h3>
-                        <div v-if="message" class="alert" :class="isSuccess ? 'alert-success' : 'alert-danger'" role="alert">
-                            {{ message }}
-                        </div>
-                        <form @submit.prevent="login">
-                            <div class="mb-3">
-                                <label for="email_id" class="form-label">Email ID</label>
-                                <input type="email" class="form-control" id="email_id" name="email_id" v-model="form.email_id" required placeholder="Enter your email">
-                            </div>
-                            <div class="mb-3">
-                                <label for="password" class="form-label">Password</label>
-                                <input type="password" class="form-control" id="password" name="password" v-model="form.password" required placeholder="Enter your password">
-                            </div>
-                            <button type="submit" class="btn btn-primary w-100 py-2">Login</button>
-                        </form>
-                        <div class="text-center mt-3">
-                            <p>Don't have an account? <router-link to="/register" class="link-primary text-decoration-none">Register here</router-link></p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
+  <AuthLayout title="Sign in" lead="Job seekers and recruiters both start here.">
+    <p v-if="route.query.expired" class="notice" style="margin-top: 20px">Your session ended. Sign in again.</p>
+    <p v-if="route.query.registered" class="notice notice-ok" style="margin-top: 20px">Account created. Sign in to continue.</p>
+    <form class="stack-form" @submit.prevent="login">
+      <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
+      <label class="field"><span class="field-label">Email</span><input v-model.trim="form.email_id" class="input" type="email" autocomplete="email" required /></label>
+      <label class="field"><span class="field-label">Password</span><input v-model="form.password" class="input" type="password" autocomplete="current-password" required /></label>
+      <button class="btn btn-primary btn-block" type="submit" :disabled="busy">{{ busy ? 'Signing in…' : 'Sign in' }}</button>
+    </form>
+    <p class="muted" style="margin-top: 20px">New here? <router-link to="/register">Create an account</router-link></p>
+  </AuthLayout>
 </template>

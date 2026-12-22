@@ -8,9 +8,12 @@ from sqlalchemy import text
 import datetime
 
 
+EDITABLE=('title','description','company','location','salary_min','salary_max','skills_required','deadline')
+
+
 def _job_fields(data):
     """Clean job fields, or (None, error response)."""
-    f={k:data.get(k) for k in ('title','description','company','location','salary_min','salary_max','skills_required','deadline','status')}
+    f={k:data.get(k) for k in EDITABLE+('status',)}
     for k in ('title','description','company','location','skills_required','deadline'):
         f[k]=(f[k] or '').strip() if isinstance(f[k],str) else f[k]
     if not all([f['title'],f['description'],f['company'],f['location'],f['deadline']]):
@@ -42,21 +45,7 @@ class AddJob(Resource):
         f,error=_job_fields(request.get_json() or {})
         if error:
             return error
-        title,description,company,location,salary_min,salary_max,skills_required,deadline=(f[k] for k in ('title','description','company','location','salary_min','salary_max','skills_required','deadline'))
-
-        recruiter_id=get_jwt_identity()
-        job=JobListing(
-            recruiter_id=int(recruiter_id),
-            title=title,
-            description=description,
-            company=company,
-            location=location,
-            salary_min=salary_min,
-            salary_max=salary_max,
-            skills_required=skills_required,
-            deadline=deadline
-        )
-        db.session.add(job)
+        db.session.add(JobListing(recruiter_id=int(get_jwt_identity()),**{k:f[k] for k in EDITABLE}))
         db.session.commit()
 
         return {'message':'job posted successfully'},201
@@ -71,18 +60,10 @@ class EditJob(Resource):
         job,error=_own_job(job_id)
         if error:
             return error
-        title,description,company,location,salary_min,salary_max,skills_required,deadline,status=(f[k] for k in ('title','description','company','location','salary_min','salary_max','skills_required','deadline','status'))
-
-        job.title=title
-        job.description=description
-        job.company=company
-        job.location=location
-        job.salary_min=salary_min
-        job.salary_max=salary_max
-        job.skills_required=skills_required
-        job.deadline=deadline
-        if status:
-            job.status=status
+        for k in EDITABLE:
+            setattr(job,k,f[k])
+        if f['status']:
+            job.status=f['status']
 
         db.session.commit()
         return {'message':'job updated successfully'},200
@@ -100,14 +81,12 @@ class DeleteJob(Resource):
     @jwt_required()
     @recruiter_required
     def delete(self,job_id):
-        _,error=_own_job(job_id)
+        job,error=_own_job(job_id)
         if error:
             return error
-        count=Application.query.filter_by(job_id=job_id).count()
-        if count>0:
+        if Application.query.filter_by(job_id=job_id).count():
             return {'message':'Cannot delete because job has applications'},409
-        obj=JobListing.query.get(job_id)
-        db.session.delete(obj)
+        db.session.delete(job)
         db.session.commit()
         return {'message':'job deleted successfully'},200
 

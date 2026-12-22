@@ -8,7 +8,7 @@ from backend.models.models import Users
 
 class Register(Resource):
     def post(self):
-        data=request.get_json()
+        data=request.get_json(silent=True) or {}
         full_name=data.get('full_name')
         email_id=data.get('email_id')
         password=data.get('password')
@@ -23,22 +23,19 @@ class Register(Resource):
         if role not in ['recruiter','applicant']:
             return {'message':'Role must be recruiter or applicant'},400
         
-        userd=Users.query.filter_by(email_id=email_id).first()
-        if userd:
+        if Users.query.filter_by(email_id=email_id).first():
             return {"message":'User already exist'},409
         
-        hashed_password=generate_password_hash(password)
-        uses=Users(
-            full_name=full_name,email_id=email_id,password=hashed_password,role=role,resume_link=resume_link,skills=skills,bio=bio
-        )
-        db.session.add(uses)
+        db.session.add(Users(
+            full_name=full_name,email_id=email_id,password=generate_password_hash(password),role=role,resume_link=resume_link,skills=skills,bio=bio
+        ))
         db.session.commit()
 
         return {'message':'registered successfully'},201
     
 class Login(Resource):
     def post(self):
-        data=request.get_json()
+        data=request.get_json(silent=True) or {}
         email_id=data.get('email_id')
         password=data.get('password')
 
@@ -46,10 +43,7 @@ class Login(Resource):
             return {'message':'require all details'},400
         
         user=Users.query.filter_by(email_id=email_id).first()
-        if not user:
-            return {"message":'wrong details'},401
-        
-        if not check_password_hash(user.password,password):
+        if not user or not check_password_hash(user.password,password):
             return {"message":'wrong details'},401
         
         access_token=create_access_token(identity=str(user.id),expires_delta=datetime.timedelta(days=1))
@@ -58,7 +52,7 @@ class Login(Resource):
 
 
 class Profile(Resource):
-    """The signed-in person's own profile. Skills were set once at signup and could never change."""
+    """The signed-in person's own profile."""
 
     @jwt_required()
     def get(self):

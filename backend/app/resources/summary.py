@@ -1,7 +1,8 @@
+from flask import send_file
 from flask_restful import Resource
 from flask_jwt_extended import jwt_required,get_jwt_identity
 from backend.utils.db import db
-from backend.models.models import JobListing,Application,Users
+from backend.models.models import Application
 from backend.utils.jwt_utils import recruiter_required
 from sqlalchemy import text
 import csv
@@ -30,13 +31,10 @@ class ApplicantSummary(Resource):
     @jwt_required()
     def get(self):
         user_id=get_jwt_identity()
-        applications=Application.query.filter_by(applicant_id=int(user_id)).all()
-        total=len(applications)
-        pending=len([a for a in applications if a.status=='pending'])
-        shortlisted=len([a for a in applications if a.status=='shortlisted'])
-        rejected=len([a for a in applications if a.status=='rejected'])
-
-        return {'message':'here are the reports','total':total,'pending':pending,'shortlisted':shortlisted,'rejected':rejected},200
+        counts={'pending':0,'shortlisted':0,'rejected':0}
+        for a in Application.query.filter_by(applicant_id=int(user_id)).all():
+            counts[a.status]+=1
+        return {'message':'here are the reports','total':sum(counts.values()),**counts},200
 
 EXPORTS_DIR=os.path.abspath(os.path.join(os.path.dirname(__file__),'..','..','exports'))
 
@@ -58,15 +56,13 @@ class CSVExport(Resource):
     @jwt_required()
     def get(self):
         user_id = get_jwt_identity()
-        # backend/celery_tasks.py has no task, so the old export never produced a file.
+        # Written synchronously: there is no Celery worker wired up yet.
         write_export(user_id)
         return {'message': 'CSV export ready', 'file_name': f"user_{user_id}_export.csv"}, 202
 
 class CSVDownload(Resource):
     @jwt_required()
     def get(self, file_name):
-        import os
-        from flask import send_file
         user_id = get_jwt_identity()
         expected_file = f"user_{user_id}_export.csv"
 
@@ -77,6 +73,5 @@ class CSVDownload(Resource):
 
         if os.path.exists(file_path):
             return send_file(file_path, as_attachment=True)
-        else:
-            return {"message": "Either file has not been completed yet or you have not exported the file"}, 404
+        return {"message": "Either file has not been completed yet or you have not exported the file"}, 404
 

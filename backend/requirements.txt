@@ -3,6 +3,3 @@ flask-sqlalchemy
 flask-cors
 flask-restful
 flask-jwt-extended
-flask-mail
-celery
-redis

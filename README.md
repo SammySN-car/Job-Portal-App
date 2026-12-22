@@ -24,9 +24,9 @@ A premium full-stack web application designed for posting, searching, and managi
 *   **Job Application**: Select an open job, input a cover letter, and submit.
 *   **Real-time Tracking**: The application page polls the server every 5 seconds to track review progress (Pending, Shortlisted, Rejected).
 
-### 5. Async Backend Jobs & Analytics
-*   **Analytics Reports**: Funnel charts showing total, pending, shortlisted, and rejected applications per job listing using.
-*   **CSV Exports**: User-triggered background job that processes application history to CSV and lets users download it.
+### 5. Analytics & Exports
+*   **Analytics Reports**: Total, pending, shortlisted and rejected applications per job listing.
+*   **CSV Exports**: Applicants export their application history to CSV and download it. The file is written during the request (there is no background worker).
 
 ---
 
@@ -89,25 +89,38 @@ A premium full-stack web application designed for posting, searching, and managi
 *   `POST /user/book/<id>` - Apply to a job listing.
 *   `GET /user/home` - Retrieve applicant's application history.
 *   `GET /admin/summary` & `GET /user/summary` - Analytics summary reports.
-*   `GET /user/export_csv` - Trigger Celery job for exporting CSV.
+*   `GET /user/export_csv` - Write the applicant's CSV export.
 *   `GET /user/export_csv/<file_name>` - Download completed CSV export.
 
 ### Search, filters and other endpoints
-*   `GET /books` accepts optional `q` (title/company/description), `location`, `skills` (comma separated, any match), `min_salary`, `max_salary`, `sort` (`deadline`, `newest`, `salary`) and `page`/`per_page` (max 100). Without `page`/`per_page` it returns every match, as before; with them the response also has `page`, `per_page` and `total`.
+*   `GET /books` accepts optional `q` (title/company/description), `location`, `skills` (comma separated; a job matches if any of its listed skills equals one of them, ignoring case and spaces, so `java` does not match `JavaScript`), `min_salary`, `max_salary`, `sort` (`deadline`, `newest`, `salary`) and `page`/`per_page` (max 100). Without `page`/`per_page` it returns every match, as before; with them the response also has `page`, `per_page` and `total`.
 *   `GET /user/home` accepts optional `status` and `job_id` filters.
 *   `DELETE /applications/<id>` - Applicant withdraws their own application while it is still pending (409 once a recruiter has decided).
 *   `GET /health` - Returns `{"status": "ok"}` when the API can reach the database.
 
-Applying twice to the same job is also blocked by a unique index, which is added to existing databases on startup. Registration checks the email format and treats emails case-insensitively when looking for duplicates. After `LOGIN_MAX_FAILURES` (default 5) failed logins for one email from one address within `LOGIN_WINDOW_SECONDS` (default 300), `/login` returns 429 until the window passes.
+Applying twice to the same job is also blocked by a unique index, which is added to existing databases on startup. Registration checks the email format and treats emails case-insensitively, both when looking for duplicates and when logging in. Malformed bodies and fields of the wrong type get a 400 rather than a 500. After `LOGIN_MAX_FAILURES` (default 5) failed logins for one email from one address within `LOGIN_WINDOW_SECONDS` (default 300), `/login` returns 429 until the window passes.
 
 ---
+
+## Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `JWT_SECRET_KEY` | a public dev key (logged as a warning) | Signs login tokens. Set it for anything beyond local use. |
+| `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated origins allowed to call the API. |
+| `FLASK_DEBUG` | off | `1` turns on the Flask debugger and reloader for `python -m backend.run`. |
+| `JOB_DB_PATH` | `backend/data/job.db` | SQLite file. |
+| `LOGIN_MAX_FAILURES` / `LOGIN_WINDOW_SECONDS` | `5` / `300` | Failed-login throttle. |
 
 ## Tests
 
 ```bash
-pip install pytest
-python -m pytest backend/tests
+pip install -r backend/requirements-dev.txt
+python -m pytest        # from the repository root
+ruff check backend
 ```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs ruff and the backend tests on Python 3.13 and builds the frontend on every push and pull request. It needs no secrets.
 
 The tests use a throwaway SQLite file (`JOB_DB_PATH`). They cover applying (which used to fail with a 500 on every request), recruiters managing only their own jobs and applications, deadlines, field validation, the new profile endpoint and the CSV export.
 

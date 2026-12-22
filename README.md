@@ -92,6 +92,14 @@ A premium full-stack web application designed for posting, searching, and managi
 *   `GET /user/export_csv` - Trigger Celery job for exporting CSV.
 *   `GET /user/export_csv/<file_name>` - Download completed CSV export.
 
+### Search, filters and other endpoints
+*   `GET /books` accepts optional `q` (title/company/description), `location`, `skills` (comma separated, any match), `min_salary`, `max_salary`, `sort` (`deadline`, `newest`, `salary`) and `page`/`per_page` (max 100). Without `page`/`per_page` it returns every match, as before; with them the response also has `page`, `per_page` and `total`.
+*   `GET /user/home` accepts optional `status` and `job_id` filters.
+*   `DELETE /applications/<id>` - Applicant withdraws their own application while it is still pending (409 once a recruiter has decided).
+*   `GET /health` - Returns `{"status": "ok"}` when the API can reach the database.
+
+Applying twice to the same job is also blocked by a unique index, which is added to existing databases on startup. Registration checks the email format and treats emails case-insensitively when looking for duplicates. After `LOGIN_MAX_FAILURES` (default 5) failed logins for one email from one address within `LOGIN_WINDOW_SECONDS` (default 300), `/login` returns 429 until the window passes.
+
 ---
 
 ## Tests

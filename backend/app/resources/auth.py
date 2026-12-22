@@ -5,12 +5,30 @@ from werkzeug.security import generate_password_hash,check_password_hash
 import datetime
 from flask_jwt_extended import create_access_token,jwt_required,get_jwt_identity
 from backend.models.models import Users
+from sqlalchemy import func
+import os
+import re
+import time
+
+EMAIL_RE=re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+
+# Failed logins per (client ip, email). In-memory, so it resets on restart and is per process.
+LOGIN_MAX_FAILURES=int(os.getenv('LOGIN_MAX_FAILURES','5'))
+LOGIN_WINDOW_SECONDS=int(os.getenv('LOGIN_WINDOW_SECONDS','300'))
+_failed_logins={}
+
+
+def _recent_failures(key):
+    cutoff=time.monotonic()-LOGIN_WINDOW_SECONDS
+    attempts=[t for t in _failed_logins.get(key,[]) if t>cutoff]
+    _failed_logins[key]=attempts
+    return attempts
 
 class Register(Resource):
     def post(self):
         data=request.get_json(silent=True) or {}
-        full_name=data.get('full_name')
-        email_id=data.get('email_id')
+        full_name=(data.get('full_name') or '').strip()
+        email_id=(data.get('email_id') or '').strip()
         password=data.get('password')
         role=data.get('role')
         resume_link=data.get('resume_link')
@@ -22,8 +40,11 @@ class Register(Resource):
         
         if role not in ['recruiter','applicant']:
             return {'message':'Role must be recruiter or applicant'},400
-        
-        if Users.query.filter_by(email_id=email_id).first():
+
+        if not EMAIL_RE.match(email_id):
+            return {'message':'Enter a valid email address'},400
+
+        if Users.query.filter(func.lower(Users.email_id)==email_id.lower()).first():
             return {"message":'User already exist'},409
         
         db.session.add(Users(
@@ -42,9 +63,15 @@ class Login(Resource):
         if not all([email_id,password]):
             return {'message':'require all details'},400
         
+        key=(request.remote_addr,email_id.lower())
+        if len(_recent_failures(key))>=LOGIN_MAX_FAILURES:
+            return {'message':'Too many failed attempts. Try again in a few minutes.'},429
+
         user=Users.query.filter_by(email_id=email_id).first()
         if not user or not check_password_hash(user.password,password):
+            _failed_logins[key].append(time.monotonic())
             return {"message":'wrong details'},401
+        _failed_logins.pop(key,None)
         
         access_token=create_access_token(identity=str(user.id),expires_delta=datetime.timedelta(days=1))
         

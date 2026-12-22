@@ -2,6 +2,7 @@ from flask_restful import Resource
 from flask import request
 from flask_jwt_extended import jwt_required,get_jwt_identity
 from backend.utils.db import db
+from backend.utils.http import json_body,text as text_field
 from backend.models.models import JobListing,Application
 from backend.utils.jwt_utils import recruiter_required
 from sqlalchemy import text
@@ -11,19 +12,40 @@ import datetime
 EDITABLE=('title','description','company','location','salary_min','salary_max','skills_required','deadline')
 
 
+def _salary(value):
+    """None for blank, else a non-negative int. int() alone turned 12.9 into 12 and True into 1."""
+    if value in (None,''):
+        return None
+    if isinstance(value,bool) or isinstance(value,float) and not value.is_integer():
+        raise ValueError(value)
+    value=int(value)
+    if value<0:
+        raise ValueError(value)
+    return value
+
+
+def today():
+    """Today's date as YYYY-MM-DD. Listing and applying both use this, so they agree on
+    whether a deadline has passed (SQLite's date('now') is UTC, date.today() is local)."""
+    return datetime.date.today().isoformat()
+
+
 def _job_fields(data):
     """Clean job fields, or (None, error response)."""
     f={k:data.get(k) for k in EDITABLE+('status',)}
-    for k in ('title','description','company','location','skills_required','deadline'):
-        f[k]=(f[k] or '').strip() if isinstance(f[k],str) else f[k]
+    try:
+        for k in ('title','description','company','location','skills_required','deadline'):
+            f[k]=text_field(data,k)
+    except ValueError as e:
+        return None,({'message':str(e)},400)
     if not all([f['title'],f['description'],f['company'],f['location'],f['deadline']]):
         return None,({'message':'require all details'},400)
     try:
         datetime.date.fromisoformat(f['deadline'])
-        f['salary_min']=int(f['salary_min']) if f['salary_min'] not in (None,'') else None
-        f['salary_max']=int(f['salary_max']) if f['salary_max'] not in (None,'') else None
+        f['salary_min']=_salary(f['salary_min'])
+        f['salary_max']=_salary(f['salary_max'])
     except (TypeError,ValueError):
-        return None,({'message':'Check the deadline (YYYY-MM-DD) and salaries (whole numbers)'},400)
+        return None,({'message':'Check the deadline (YYYY-MM-DD) and salaries (whole numbers, 0 or more)'},400)
     if f['salary_min'] is not None and f['salary_max'] is not None and f['salary_min']>f['salary_max']:
         return None,({'message':'Minimum salary is above the maximum'},400)
     if f['status'] not in (None,'','open','closed'):
@@ -42,7 +64,7 @@ class AddJob(Resource):
     @jwt_required()
     @recruiter_required
     def post(self):
-        f,error=_job_fields(request.get_json() or {})
+        f,error=_job_fields(json_body())
         if error:
             return error
         db.session.add(JobListing(recruiter_id=int(get_jwt_identity()),**{k:f[k] for k in EDITABLE}))
@@ -54,7 +76,7 @@ class EditJob(Resource):
     @jwt_required()
     @recruiter_required
     def put(self,job_id):
-        f,error=_job_fields(request.get_json() or {})
+        f,error=_job_fields(json_body())
         if error:
             return error
         job,error=_own_job(job_id)
@@ -100,6 +122,11 @@ _JOBS_WITH_COUNTS="""
 _SORTS={'deadline':'j.deadline, j.id','newest':'j.id DESC','salary':'COALESCE(j.salary_max, j.salary_min, 0) DESC, j.id'}
 
 
+def _like(value):
+    """Escape LIKE wildcards so a search for '100%' or 'c_' matches those characters literally."""
+    return value.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')
+
+
 def _int_arg(name,minimum=0):
     """Optional non-negative integer query arg; raises ValueError with a readable message."""
     raw=request.args.get(name,'').strip()
@@ -108,14 +135,14 @@ def _int_arg(name,minimum=0):
     try:
         value=int(raw)
     except ValueError:
-        raise ValueError(f'{name} must be a whole number')
+        raise ValueError(f'{name} must be a whole number') from None
     if value<minimum:
         raise ValueError(f'{name} must be at least {minimum}')
     return value
 
 
 class ViewJobs(Resource):
-    """Open jobs. Optional filters: q, location, skills (comma separated, any match),
+    """Open jobs. Optional filters: q, location, skills (comma separated, matches any whole skill),
     min_salary, max_salary, sort (deadline|newest|salary), and page/per_page for paging."""
 
     @jwt_required()
@@ -131,20 +158,23 @@ class ViewJobs(Resource):
         if sort not in _SORTS:
             return {'message':'sort must be one of '+', '.join(_SORTS)},400
 
-        where=["j.status='open'","j.deadline>=date('now')"]
-        params={}
+        where=["j.status='open'","j.deadline>=:today"]
+        params={'today':today()}
         q=request.args.get('q','').strip()
         if q:
-            where.append("(j.title LIKE :q OR j.company LIKE :q OR j.description LIKE :q)")
-            params['q']=f'%{q}%'
+            where.append("(j.title LIKE :q ESCAPE '\\' OR j.company LIKE :q ESCAPE '\\'"
+                         " OR j.description LIKE :q ESCAPE '\\')")
+            params['q']=f'%{_like(q)}%'
         location=request.args.get('location','').strip()
         if location:
-            where.append("j.location LIKE :location")
-            params['location']=f'%{location}%'
-        skills=[s.strip() for s in request.args.get('skills','').split(',') if s.strip()]
+            where.append("j.location LIKE :location ESCAPE '\\'")
+            params['location']=f'%{_like(location)}%'
+        # Match whole skills in the comma-separated list: 'java' must not match 'javascript'.
+        skills=[s.strip().lower().replace(' ','') for s in request.args.get('skills','').split(',') if s.strip()]
         if skills:
-            where.append('('+' OR '.join(f"j.skills_required LIKE :skill{i}" for i in range(len(skills)))+')')
-            params.update({f'skill{i}':f'%{s}%' for i,s in enumerate(skills)})
+            listed="(',' || REPLACE(LOWER(COALESCE(j.skills_required,'')),' ','') || ',')"
+            where.append('('+' OR '.join(f"{listed} LIKE :skill{i} ESCAPE '\\'" for i in range(len(skills)))+')')
+            params.update({f'skill{i}':f'%,{_like(s)},%' for i,s in enumerate(skills)})
         if min_salary is not None:
             # A job qualifies if the top of its range reaches what the applicant wants.
             where.append("COALESCE(j.salary_max, j.salary_min) >= :min_salary")

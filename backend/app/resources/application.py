@@ -5,6 +5,8 @@ from flask_jwt_extended import jwt_required,get_jwt_identity
 from backend.utils.db import db
 from backend.models.models import Application,JobListing,Users
 from backend.utils.jwt_utils import recruiter_required,applicant_required
+from backend.utils.http import json_body
+from backend.app.resources import job as jobs
 from sqlalchemy.exc import IntegrityError
 import datetime
 
@@ -16,19 +18,25 @@ class ApplyJob(Resource):
     def post(self,lot_id=None):
         # lot_id comes from the legacy route /user/book/<id>.
         user_id=get_jwt_identity()
-        data=request.get_json() or {}
+        data=json_body()
         job_id=data.get('job_id') or lot_id
         cover_letter=data.get('cover_letter')
 
         if not job_id:
             return {'message':'require job_id'},400
+        # A list or dict here used to reach the query and 500; '7' is accepted as 7.
+        if isinstance(job_id,bool) or not str(job_id).isdigit():
+            return {'message':'job_id must be a whole number'},400
+        job_id=int(job_id)
+        if cover_letter is not None and not isinstance(cover_letter,str):
+            return {'message':'cover_letter must be text'},400
 
         job=JobListing.query.get(job_id)
         if not job:
             return {'message':'job not found'},404
         if job.status=='closed':
             return {'message':'job is closed'},409
-        if job.deadline<datetime.date.today().isoformat():
+        if job.deadline<jobs.today():
             return {'message':'the deadline for this job has passed'},409
 
         existing=Application.query.filter_by(job_id=job_id,applicant_id=int(user_id)).first()
@@ -54,8 +62,7 @@ class UpdateApplication(Resource):
     @jwt_required()
     @recruiter_required
     def put(self,application_id):
-        data=request.get_json() or {}
-        status=data.get('status')
+        status=json_body().get('status')
 
         if status not in STATUSES:
             return {'message':'invalid status'},400

@@ -8,6 +8,7 @@ from backend.utils.jwt_utils import recruiter_required,applicant_required
 from backend.utils.http import json_body
 from backend.app.resources import job as jobs
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import joinedload
 import datetime
 
 STATUSES=('pending','shortlisted','rejected')
@@ -118,6 +119,8 @@ class ViewApplications(Resource):
             query=query.filter(Application.job_id==int(job_id))
 
         all_apps=[]
+        # Load each row's job and applicant in the same query, not two extra queries per row.
+        query=query.options(joinedload(Application.job),joinedload(Application.applicant))
         for a in query.order_by(Application.id.desc()).all():
             job,applicant=a.job,a.applicant
             all_apps.append({

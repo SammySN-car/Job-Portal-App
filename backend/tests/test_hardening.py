@@ -96,3 +96,52 @@ def test_salaries_must_be_whole_non_negative_numbers(client):
     for bad in (-5, 12.5, True, 'ten'):
         assert client.post('/admin/add_lot', headers=r, json={**JOB, 'salary_min': bad}).status_code == 400, bad
     assert client.post('/admin/add_lot', headers=r, json={**JOB, 'salary_min': 12.0, 'salary_max': '20'}).status_code == 201
+
+
+def test_application_list_query_count_does_not_grow_with_rows(client):
+    # Each row used to lazy-load its job and applicant: 1 + 2N queries.
+    from sqlalchemy import event
+    from backend.run import app
+    from backend.utils.db import db
+    r = person(client, 'r@example.com', 'recruiter')
+    jobs = [post_job(client, r, title=f'Job {i}') for i in range(4)]
+    for i in range(3):
+        a = person(client, f'a{i}@example.com')
+        for job in jobs:
+            client.post('/applications', headers=a, json={'job_id': job})
+    statements = []
+
+    def count(conn, cursor, statement, *args):
+        if statement.lstrip().upper().startswith('SELECT'):
+            statements.append(statement)
+
+    with app.app_context():
+        engine = db.engine
+    event.listen(engine, 'before_cursor_execute', count)
+    try:
+        apps = client.get('/user/home', headers=r).get_json()['all_applications']
+    finally:
+        event.remove(engine, 'before_cursor_execute', count)
+    assert len(apps) == 12
+    assert len(statements) <= 3, len(statements)
+
+
+def test_applicant_summary_counts_by_status(client):
+    r = person(client, 'r@example.com', 'recruiter')
+    jobs = [post_job(client, r, title=f'Job {i}') for i in range(3)]
+    a = person(client, 'a@example.com')
+    for job in jobs:
+        client.post('/applications', headers=a, json={'job_id': job})
+    first = client.get('/user/home', headers=r).get_json()['all_applications'][0]['id']
+    client.put(f'/applications/{first}/status', headers=r, json={'status': 'shortlisted'})
+    body = client.get('/user/summary', headers=a).get_json()
+    assert (body['total'], body['pending'], body['shortlisted'], body['rejected']) == (3, 2, 1, 0)
+
+
+def test_csv_export_leaves_no_temp_files(client):
+    import os
+    from backend.app.resources.summary import EXPORTS_DIR
+    a = person(client, 'a@example.com')
+    client.get('/user/export_csv', headers=a)
+    client.get('/user/export_csv', headers=a)
+    assert not [f for f in os.listdir(EXPORTS_DIR) if f.endswith('.tmp')]

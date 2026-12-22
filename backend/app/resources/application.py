@@ -4,7 +4,10 @@ from flask_jwt_extended import jwt_required,get_jwt_identity
 from backend.utils.db import db
 from backend.models.models import Application,JobListing,Users
 from backend.utils.jwt_utils import recruiter_required,applicant_required
+from sqlalchemy.exc import IntegrityError
 import datetime
+
+STATUSES=('pending','shortlisted','rejected')
 
 class ApplyJob(Resource):
     @jwt_required()
@@ -37,7 +40,12 @@ class ApplyJob(Resource):
             cover_letter=cover_letter,
             applied_at=datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
         ))
-        db.session.commit()
+        try:
+            db.session.commit()
+        except IntegrityError:
+            # Two near-simultaneous submissions: the unique index rejects the second.
+            db.session.rollback()
+            return {'message':'already applied to this job'},409
 
         return {'message':'applied successfully'},201
 
@@ -48,7 +56,7 @@ class UpdateApplication(Resource):
         data=request.get_json() or {}
         status=data.get('status')
 
-        if status not in ['pending','shortlisted','rejected']:
+        if status not in STATUSES:
             return {'message':'invalid status'},400
 
         application=Application.query.get(application_id)
@@ -61,16 +69,45 @@ class UpdateApplication(Resource):
 
         return {'message':'application status updated successfully'},200
 
+class WithdrawApplication(Resource):
+    @jwt_required()
+    @applicant_required
+    def delete(self,application_id):
+        application=Application.query.get(application_id)
+        if not application or str(application.applicant_id)!=str(get_jwt_identity()):
+            return {'message':'application not found'},404
+        if application.status!='pending':
+            return {'message':'only applications still in review can be withdrawn'},409
+        db.session.delete(application)
+        db.session.commit()
+        return {'message':'application withdrawn'},200
+
 class ViewApplications(Resource):
+    """Applications the caller sent (applicant) or received (recruiter).
+    Optional filters: status, job_id."""
+
     @jwt_required()
     def get(self):
         user_id=get_jwt_identity()
         user=Users.query.get(int(user_id))
+        if user is None:
+            return {'message':'account not found, please log in again'},401
 
         if user.role=='recruiter':
             query=Application.query.join(JobListing).filter(JobListing.recruiter_id==int(user_id))
         else:
             query=Application.query.filter_by(applicant_id=int(user_id))
+
+        status=request.args.get('status')
+        if status:
+            if status not in STATUSES:
+                return {'message':'status must be one of '+', '.join(STATUSES)},400
+            query=query.filter(Application.status==status)
+        job_id=request.args.get('job_id')
+        if job_id:
+            if not job_id.isdigit():
+                return {'message':'job_id must be a whole number'},400
+            query=query.filter(Application.job_id==int(job_id))
 
         all_apps=[]
         for a in query.order_by(Application.id.desc()).all():

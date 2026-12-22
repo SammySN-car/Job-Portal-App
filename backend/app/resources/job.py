@@ -90,33 +90,84 @@ class DeleteJob(Resource):
         db.session.commit()
         return {'message':'job deleted successfully'},200
 
+_JOBS_WITH_COUNTS="""
+    SELECT j.*,
+        (SELECT COUNT(*) FROM APPLICATION a WHERE a.job_id=j.id) AS total_applications,
+        (SELECT COUNT(*) FROM APPLICATION a WHERE a.job_id=j.id AND a.status='shortlisted') AS shortlisted_count
+    FROM JOB_LISTING j
+"""
+
+_SORTS={'deadline':'j.deadline, j.id','newest':'j.id DESC','salary':'COALESCE(j.salary_max, j.salary_min, 0) DESC, j.id'}
+
+
+def _int_arg(name,minimum=0):
+    """Optional non-negative integer query arg; raises ValueError with a readable message."""
+    raw=request.args.get(name,'').strip()
+    if raw=='':
+        return None
+    try:
+        value=int(raw)
+    except ValueError:
+        raise ValueError(f'{name} must be a whole number')
+    if value<minimum:
+        raise ValueError(f'{name} must be at least {minimum}')
+    return value
+
+
 class ViewJobs(Resource):
+    """Open jobs. Optional filters: q, location, skills (comma separated, any match),
+    min_salary, max_salary, sort (deadline|newest|salary), and page/per_page for paging."""
+
     @jwt_required()
     def get(self):
-        sql=text("""
-            SELECT j.*,
-                (SELECT COUNT(*) FROM APPLICATION a WHERE a.job_id=j.id) AS total_applications,
-                (SELECT COUNT(*) FROM APPLICATION a WHERE a.job_id=j.id AND a.status='shortlisted') AS shortlisted_count
-            FROM JOB_LISTING j
-            WHERE j.status='open' AND j.deadline>=date('now')
-            ORDER BY j.deadline
-        """)
-        result=db.session.execute(sql)
-        jobs=[dict(row._mapping) for row in result]
-        return {'message':'here are the details','all_jobs':jobs},200
+        try:
+            min_salary=_int_arg('min_salary')
+            max_salary=_int_arg('max_salary')
+            page=_int_arg('page',1)
+            per_page=_int_arg('per_page',1)
+        except ValueError as e:
+            return {'message':str(e)},400
+        sort=request.args.get('sort','deadline')
+        if sort not in _SORTS:
+            return {'message':'sort must be one of '+', '.join(_SORTS)},400
+
+        where=["j.status='open'","j.deadline>=date('now')"]
+        params={}
+        q=request.args.get('q','').strip()
+        if q:
+            where.append("(j.title LIKE :q OR j.company LIKE :q OR j.description LIKE :q)")
+            params['q']=f'%{q}%'
+        location=request.args.get('location','').strip()
+        if location:
+            where.append("j.location LIKE :location")
+            params['location']=f'%{location}%'
+        skills=[s.strip() for s in request.args.get('skills','').split(',') if s.strip()]
+        if skills:
+            where.append('('+' OR '.join(f"j.skills_required LIKE :skill{i}" for i in range(len(skills)))+')')
+            params.update({f'skill{i}':f'%{s}%' for i,s in enumerate(skills)})
+        if min_salary is not None:
+            # A job qualifies if the top of its range reaches what the applicant wants.
+            where.append("COALESCE(j.salary_max, j.salary_min) >= :min_salary")
+            params['min_salary']=min_salary
+        if max_salary is not None:
+            where.append("COALESCE(j.salary_min, j.salary_max) <= :max_salary")
+            params['max_salary']=max_salary
+
+        sql=_JOBS_WITH_COUNTS+' WHERE '+' AND '.join(where)+' ORDER BY '+_SORTS[sort]
+        body={'message':'here are the details'}
+        if page or per_page:
+            page,per_page=page or 1,min(per_page or 20,100)
+            body.update(page=page,per_page=per_page,
+                        total=db.session.execute(text(f'SELECT COUNT(*) FROM ({sql})'),params).scalar())
+            sql+=' LIMIT :limit OFFSET :offset'
+            params.update(limit=per_page,offset=(page-1)*per_page)
+        body['all_jobs']=[dict(row._mapping) for row in db.session.execute(text(sql),params)]
+        return body,200
 
 class MyJobs(Resource):
     @jwt_required()
     @recruiter_required
     def get(self):
-        recruiter_id=get_jwt_identity()
-        sql=text("""
-            SELECT j.*,
-                (SELECT COUNT(*) FROM APPLICATION a WHERE a.job_id=j.id) AS total_applications,
-                (SELECT COUNT(*) FROM APPLICATION a WHERE a.job_id=j.id AND a.status='shortlisted') AS shortlisted_count
-            FROM JOB_LISTING j WHERE j.recruiter_id=:rid
-            ORDER BY j.id DESC
-        """)
-        result=db.session.execute(sql,{'rid':int(recruiter_id)})
-        jobs=[dict(row._mapping) for row in result]
-        return {'message':'here are the details','my_jobs':jobs},200
+        sql=text(_JOBS_WITH_COUNTS+' WHERE j.recruiter_id=:rid ORDER BY j.id DESC')
+        result=db.session.execute(sql,{'rid':int(get_jwt_identity())})
+        return {'message':'here are the details','my_jobs':[dict(row._mapping) for row in result]},200

@@ -16,6 +16,10 @@ class Users(db.Model):
 
 class JobListing(db.Model):
     __tablename__='JOB_LISTING'
+    __table_args__=(
+        db.Index('ix_job_recruiter','recruiter_id'),
+        db.Index('ix_job_status_deadline','status','deadline'),
+    )
     id=db.Column(db.Integer,primary_key=True,autoincrement=True)
     recruiter_id=db.Column(db.Integer,db.ForeignKey('USERS.id',ondelete='CASCADE'),nullable=False)
     title=db.Column(db.String,nullable=False)
@@ -32,6 +36,11 @@ class JobListing(db.Model):
 
 class Application(db.Model):
     __tablename__='APPLICATION'
+    __table_args__=(
+        # Backs the "apply only once" rule at the database level, not just in the API.
+        db.Index('ux_application_job_applicant','job_id','applicant_id',unique=True),
+        db.Index('ix_application_applicant','applicant_id'),
+    )
     id=db.Column(db.Integer,primary_key=True,autoincrement=True)
     job_id=db.Column(db.Integer,db.ForeignKey('JOB_LISTING.id',ondelete='CASCADE'),nullable=False)
     applicant_id=db.Column(db.Integer,db.ForeignKey('USERS.id',ondelete='CASCADE'),nullable=False)

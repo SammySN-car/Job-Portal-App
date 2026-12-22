@@ -45,5 +45,6 @@ class Application(db.Model):
     job_id=db.Column(db.Integer,db.ForeignKey('JOB_LISTING.id',ondelete='CASCADE'),nullable=False)
     applicant_id=db.Column(db.Integer,db.ForeignKey('USERS.id',ondelete='CASCADE'),nullable=False)
     cover_letter=db.Column(db.String)
-    status=db.Column(db.String,db.CheckConstraint("status in ('pending','shortlisted','rejected')"),nullable=False,default='pending')
+    status=db.Column(db.String,db.CheckConstraint("status in ('pending','shortlisted','rejected')"),
+                     nullable=False,default='pending')
     applied_at=db.Column(db.String,nullable=False)

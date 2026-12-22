@@ -1,4 +1,4 @@
-"""Imports the Resource class from the flask_restful module. This class provides the necessary structure for defining resources within the application."""
+"""Applications: applying, withdrawing, recruiter decisions and listing."""
 from flask_restful import Resource
 from flask import request
 from flask_jwt_extended import jwt_required,get_jwt_identity

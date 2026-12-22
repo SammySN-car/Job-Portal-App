@@ -12,11 +12,17 @@ def titles(res):
 
 def test_job_search_filters(client):
     recruiter = person(client, 'r@example.com', 'recruiter')
-    post_job(client, recruiter, title='Python dev', location='Pune', skills_required='python, flask', salary_min=10, salary_max=20)
-    post_job(client, recruiter, title='Vue dev', location='Delhi', skills_required='vue, css', salary_min=30, salary_max=40)
-    post_job(client, recruiter, title='Data analyst', company='Numbers Inc', location='Pune', skills_required='sql', salary_min=None, salary_max=None)
+    post_job(client, recruiter, title='Python dev', location='Pune', skills_required='python, flask',
+             salary_min=10, salary_max=20)
+    post_job(client, recruiter, title='Vue dev', location='Delhi', skills_required='vue, css',
+             salary_min=30, salary_max=40)
+    post_job(client, recruiter, title='Data analyst', company='Numbers Inc', location='Pune',
+             skills_required='sql', salary_min=None, salary_max=None)
     a = person(client, 'a@example.com')
-    get = lambda qs: client.get('/books?' + qs, headers=a)
+
+    def get(qs):
+        return client.get('/books?' + qs, headers=a)
+
     assert titles(get('')) == ['Data analyst', 'Python dev', 'Vue dev']
     assert titles(get('q=vue')) == ['Vue dev']
     assert titles(get('q=numbers')) == ['Data analyst']
@@ -50,7 +56,10 @@ def test_applications_can_be_filtered(client):
     client.post('/applications', headers=a, json={'job_id': second})
     apps = client.get('/user/home', headers=recruiter).get_json()['all_applications']
     client.put(f"/applications/{apps[0]['id']}/status", headers=recruiter, json={'status': 'shortlisted'})
-    only = lambda qs, who=recruiter: client.get('/user/home?' + qs, headers=who).get_json()['all_applications']
+
+    def only(qs, who=recruiter):
+        return client.get('/user/home?' + qs, headers=who).get_json()['all_applications']
+
     assert len(only('status=shortlisted')) == 1 and len(only('status=pending')) == 1
     assert [x['job_id'] for x in only(f'job_id={first}', a)] == [first]
     assert client.get('/user/home?status=hired', headers=a).status_code == 400

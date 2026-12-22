@@ -46,7 +46,7 @@ class Register(Resource):
 
         if not all([full_name,email_id,password,role]) or not isinstance(password,str):
             return {'message':'Require all details'},400
-        
+
         if role not in ['recruiter','applicant']:
             return {'message':'Role must be recruiter or applicant'},400
 
@@ -55,7 +55,7 @@ class Register(Resource):
 
         if Users.query.filter(func.lower(Users.email_id)==email_id.lower()).first():
             return {"message":'User already exist'},409
-        
+
         db.session.add(Users(
             full_name=full_name,email_id=email_id,password=generate_password_hash(password),role=role,
             resume_link=resume_link,skills=skills,bio=bio
@@ -68,7 +68,7 @@ class Register(Resource):
             return {"message":'User already exist'},409
 
         return {'message':'registered successfully'},201
-    
+
 class Login(Resource):
     def post(self):
         data=json_body()
@@ -89,9 +89,9 @@ class Login(Resource):
             _failed_logins.setdefault(key,[]).append(time.monotonic())
             return {"message":'wrong details'},401
         _failed_logins.pop(key,None)
-        
+
         access_token=create_access_token(identity=str(user.id),expires_delta=datetime.timedelta(days=1))
-        
+
         return {'message':'logged in','token':access_token,'role':user.role,'id':user.id},200
 
 

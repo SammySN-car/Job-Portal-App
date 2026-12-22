@@ -95,7 +95,8 @@ def test_salaries_must_be_whole_non_negative_numbers(client):
     r = person(client, 'r@example.com', 'recruiter')
     for bad in (-5, 12.5, True, 'ten'):
         assert client.post('/admin/add_lot', headers=r, json={**JOB, 'salary_min': bad}).status_code == 400, bad
-    assert client.post('/admin/add_lot', headers=r, json={**JOB, 'salary_min': 12.0, 'salary_max': '20'}).status_code == 201
+    good = {**JOB, 'salary_min': 12.0, 'salary_max': '20'}
+    assert client.post('/admin/add_lot', headers=r, json=good).status_code == 201
 
 
 def test_application_list_query_count_does_not_grow_with_rows(client):

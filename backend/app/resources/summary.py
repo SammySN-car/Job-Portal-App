@@ -82,7 +82,7 @@ class CSVDownload(Resource):
 
         if file_name != expected_file:
             return {"message": "You are not authenticated for this file"}, 403
-        
+
         file_path = os.path.join(EXPORTS_DIR, expected_file)
 
         if os.path.exists(file_path):

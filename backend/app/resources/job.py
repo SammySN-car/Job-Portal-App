@@ -119,7 +119,11 @@ _JOBS_WITH_COUNTS="""
     FROM JOB_LISTING j
 """
 
-_SORTS={'deadline':'j.deadline, j.id','newest':'j.id DESC','salary':'COALESCE(j.salary_max, j.salary_min, 0) DESC, j.id'}
+_SORTS={
+    'deadline':'j.deadline, j.id',
+    'newest':'j.id DESC',
+    'salary':'COALESCE(j.salary_max, j.salary_min, 0) DESC, j.id',
+}
 
 
 def _like(value):

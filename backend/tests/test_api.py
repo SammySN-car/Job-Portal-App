@@ -38,7 +38,8 @@ def test_recruiters_only_manage_their_own_jobs_and_applications(client):
     assert client.put(f'/admin/edit_lot/{job}', headers=other, json=JOB).status_code == 404
     assert client.delete(f'/admin/delete_lot/{job}', headers=other).status_code == 404
     assert client.put(f'/user/release/{app_id}', headers=other, json={'status': 'rejected'}).status_code == 404
-    assert client.put(f'/applications/{app_id}/status', headers=owner, json={'status': 'shortlisted'}).status_code == 200
+    res = client.put(f'/applications/{app_id}/status', headers=owner, json={'status': 'shortlisted'})
+    assert res.status_code == 200
 
 
 def test_past_deadline_jobs_are_hidden_and_closed_to_applications(client):

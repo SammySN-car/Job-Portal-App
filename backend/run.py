@@ -7,9 +7,13 @@ import os
 from werkzeug.security import generate_password_hash
 
 app = Flask(__name__)
-CORS(app, resources={r"/*": {"origins": "http://localhost:5173"}}, supports_credentials=True)
+# Comma-separated list, for when the frontend is not served from the Vite dev server.
+cors_origins = [o.strip() for o in os.getenv('CORS_ORIGINS', 'http://localhost:5173').split(',') if o.strip()]
+CORS(app, resources={r"/*": {"origins": cors_origins}}, supports_credentials=True)
 
-app.config['JWT_SECRET_KEY'] = os.getenv('JWT_SECRET_KEY', 'dev-only-change-me')
+app.config['JWT_SECRET_KEY'] = os.getenv('JWT_SECRET_KEY') or 'dev-only-change-me'
+if not os.getenv('JWT_SECRET_KEY'):
+    app.logger.warning('JWT_SECRET_KEY is not set: tokens are signed with a public default key')
 app.config['JWT_TOKEN_LOCATION'] = ['headers']
 app.config['JWT_HEADER_NAME'] = 'Authorization'
 app.config['JWT_HEADER_TYPE'] = 'Bearer'
@@ -47,7 +51,8 @@ with app.app_context():
 
 from backend.app.resources.auth import Register, Login, Profile
 from backend.app.resources.job import AddJob, EditJob, DeleteJob, ViewJobs, MyJobs
-from backend.app.resources.application import ApplyJob, UpdateApplication, ViewApplications, WithdrawApplication
+from backend.app.resources.application import (ApplyJob, UpdateApplication, ViewApplications,
+                                                WithdrawApplication)
 from backend.app.resources.summary import RecruiterSummary, ApplicantSummary, CSVExport, CSVDownload
 
 api = Api(app)
@@ -67,9 +72,11 @@ api.add_resource(EditJob, '/admin/edit_lot/<int:job_id>')
 api.add_resource(DeleteJob, '/admin/delete_lot/<int:job_id>')
 api.add_resource(ViewJobs, '/books')
 api.add_resource(MyJobs, '/admin/home')
-api.add_resource(ApplyJob, '/applications', '/user/book/<int:lot_id>')  # the second path is kept for old clients
+# The second path is kept for old clients.
+api.add_resource(ApplyJob, '/applications', '/user/book/<int:lot_id>')
 api.add_resource(WithdrawApplication, '/applications/<int:application_id>')
-api.add_resource(UpdateApplication, '/applications/<int:application_id>/status', '/user/release/<int:application_id>')
+api.add_resource(UpdateApplication, '/applications/<int:application_id>/status',
+                 '/user/release/<int:application_id>')
 api.add_resource(ViewApplications, '/user/home')
 api.add_resource(RecruiterSummary, '/admin/summary')
 api.add_resource(ApplicantSummary, '/user/summary')
@@ -77,4 +84,5 @@ api.add_resource(CSVExport, '/user/export_csv')
 api.add_resource(CSVDownload, '/user/export_csv/<string:file_name>')
 
 if __name__ == '__main__':
-    app.run(debug=True, port=5000)
+    # The Werkzeug debugger runs arbitrary code from the browser, so it is opt-in.
+    app.run(debug=os.getenv('FLASK_DEBUG') == '1', port=5000)

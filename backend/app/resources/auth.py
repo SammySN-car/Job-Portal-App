@@ -100,7 +100,7 @@ class Profile(Resource):
 
     @jwt_required()
     def get(self):
-        user=Users.query.get(int(get_jwt_identity()))
+        user=db.session.get(Users,int(get_jwt_identity()))
         if not user:
             return {'message':'account not found'},404
         return {'profile':{'id':user.id,'full_name':user.full_name,'email_id':user.email_id,'role':user.role,
@@ -108,7 +108,7 @@ class Profile(Resource):
 
     @jwt_required()
     def put(self):
-        user=Users.query.get(int(get_jwt_identity()))
+        user=db.session.get(Users,int(get_jwt_identity()))
         if not user:
             return {'message':'account not found'},404
         data=json_body()

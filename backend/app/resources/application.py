@@ -32,7 +32,7 @@ class ApplyJob(Resource):
         if cover_letter is not None and not isinstance(cover_letter,str):
             return {'message':'cover_letter must be text'},400
 
-        job=JobListing.query.get(job_id)
+        job=db.session.get(JobListing,job_id)
         if not job:
             return {'message':'job not found'},404
         if job.status=='closed':
@@ -68,7 +68,7 @@ class UpdateApplication(Resource):
         if status not in STATUSES:
             return {'message':'invalid status'},400
 
-        application=Application.query.get(application_id)
+        application=db.session.get(Application,application_id)
         # Only the recruiter who posted the job may decide on its applications.
         if not application or str(application.job.recruiter_id)!=str(get_jwt_identity()):
             return {'message':'application not found'},404
@@ -82,7 +82,7 @@ class WithdrawApplication(Resource):
     @jwt_required()
     @applicant_required
     def delete(self,application_id):
-        application=Application.query.get(application_id)
+        application=db.session.get(Application,application_id)
         if not application or str(application.applicant_id)!=str(get_jwt_identity()):
             return {'message':'application not found'},404
         if application.status!='pending':
@@ -98,7 +98,7 @@ class ViewApplications(Resource):
     @jwt_required()
     def get(self):
         user_id=get_jwt_identity()
-        user=Users.query.get(int(user_id))
+        user=db.session.get(Users,int(user_id))
         if user is None:
             return {'message':'account not found, please log in again'},401
 

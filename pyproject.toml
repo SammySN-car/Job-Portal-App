@@ -1,0 +1,19 @@
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+filterwarnings = [
+    # Query.get() is legacy in SQLAlchemy 2; fail if it comes back.
+    "error::sqlalchemy.exc.LegacyAPIWarning",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["frontend"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# run.py configures the app before importing models/resources; tests set env vars first.
+"backend/run.py" = ["E402"]
+"backend/tests/*" = ["E402"]

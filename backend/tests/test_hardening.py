@@ -145,3 +145,10 @@ def test_csv_export_leaves_no_temp_files(client):
     client.get('/user/export_csv', headers=a)
     client.get('/user/export_csv', headers=a)
     assert not [f for f in os.listdir(EXPORTS_DIR) if f.endswith('.tmp')]
+
+
+def test_cors_allows_the_vite_dev_server_by_default(client):
+    res = client.get('/health', headers={'Origin': 'http://localhost:5173'})
+    assert res.headers.get('Access-Control-Allow-Origin') == 'http://localhost:5173'
+    res = client.get('/health', headers={'Origin': 'http://evil.example'})
+    assert 'Access-Control-Allow-Origin' not in res.headers

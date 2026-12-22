@@ -55,7 +55,7 @@ def _job_fields(data):
 
 def _own_job(job_id):
     """The caller's job, or (None, error response). Recruiters only manage their own listings."""
-    job=JobListing.query.get(job_id)
+    job=db.session.get(JobListing,job_id)
     if not job or str(job.recruiter_id)!=str(get_jwt_identity()):
         return None,({'message':'job not found'},404)
     return job,None

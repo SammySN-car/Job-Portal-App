@@ -4,6 +4,7 @@ import tempfile
 
 import pytest
 
+os.environ.setdefault('JWT_SECRET_KEY', 'test-only-secret-key-that-is-32-bytes-long')
 os.environ['JOB_DB_PATH'] = os.path.join(tempfile.mkdtemp(), 'test.db')
 
 from backend.run import app  # noqa: E402  (needs the env var first)

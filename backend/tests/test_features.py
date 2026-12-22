@@ -3,7 +3,7 @@ from backend.app.resources import auth
 from backend.models.models import Application
 from backend.run import app
 from backend.utils.db import db
-from backend.tests.test_api import JOB, client, person, post_job  # noqa: F401  (client is a fixture)
+from backend.tests.test_api import person, post_job
 
 
 def titles(res):

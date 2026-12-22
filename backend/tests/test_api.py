@@ -1,29 +1,9 @@
 """API regression tests. Run from the repository root: python -m pytest backend/tests"""
-import os
-import tempfile
-
-import pytest
-
-os.environ['JOB_DB_PATH'] = os.path.join(tempfile.mkdtemp(), 'test.db')
-
-from backend.run import app  # noqa: E402  (needs the env var first)
-from backend.models.models import Application, JobListing, Users  # noqa: E402
-from backend.utils.db import db  # noqa: E402
-
-
-@pytest.fixture()
-def client():
-    app.config['TESTING'] = True
-    with app.app_context():
-        Application.query.delete()
-        JobListing.query.delete()
-        Users.query.filter(Users.email_id != 'RECRUITER@gmail.com').delete()
-        db.session.commit()
-    return app.test_client()
 
 
 def person(client, email, role='applicant', skills=''):
-    res = client.post('/register', json={'full_name': email.split('@')[0], 'email_id': email, 'password': 'pw', 'role': role, 'skills': skills})
+    body = {'full_name': email.split('@')[0], 'email_id': email, 'password': 'pw', 'role': role, 'skills': skills}
+    res = client.post('/register', json=body)
     assert res.status_code == 201, res.get_json()
     token = client.post('/login', json={'email_id': email, 'password': 'pw'}).get_json()['token']
     return {'Authorization': f'Bearer {token}'}
